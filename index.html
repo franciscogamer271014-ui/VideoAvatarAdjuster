@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PNG Avatar</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: transparent; overflow: hidden;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    #avatar-container {
+      width: 100%; height: 100%; display: flex;
+      align-items: flex-end; justify-content: center;
+      position: relative; -webkit-app-region: drag; cursor: grab;
+    }
+    #avatar {
+      max-width: 95%; max-height: 95%; object-fit: contain;
+      transform-origin: bottom center; pointer-events: none; will-change: transform;
+    }
+    .anim-stretch { animation: animStretch 0.28s ease-in-out infinite alternate; }
+    @keyframes animStretch {
+      0%   { transform: scale(1.02, 0.98); }
+      100% { transform: scale(0.98, 1.04); }
+    }
+    .anim-pulse { animation: animPulse 0.25s ease-in-out infinite alternate; }
+    @keyframes animPulse {
+      0%   { transform: scale(1); }
+      100% { transform: scale(1.04); }
+    }
+    .anim-sway { animation: animSway 0.35s ease-in-out infinite alternate; }
+    @keyframes animSway {
+      0%   { transform: rotate(-2.5deg); }
+      100% { transform: rotate(2.5deg); }
+    }
+    .anim-shake { animation: animShake 0.09s linear infinite; }
+    @keyframes animShake {
+      0%   { transform: translateX(-2px); }
+      50%  { transform: translateX(2px); }
+      100% { transform: translateX(-2px); }
+    }
+    #toggle-btn {
+      position: fixed; top: 10px; right: 10px; z-index: 100;
+      background: rgba(15, 15, 20, 0.8); color: white;
+      border: 1px solid rgba(255,255,255,0.2); border-radius: 8px;
+      padding: 6px 10px; font-size: 12px; cursor: pointer; -webkit-app-region: no-drag;
+    }
+    #panel {
+      position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%);
+      width: 94%; max-width: 370px; max-height: 82vh; overflow-y: auto;
+      background: rgba(18, 18, 24, 0.94); color: #fff; padding: 14px;
+      border-radius: 12px; border: 1px solid rgba(255,255,255,0.15);
+      z-index: 99; display: flex; flex-direction: column; gap: 10px;
+      font-size: 12.5px; -webkit-app-region: no-drag;
+    }
+    #panel.hidden { display: none; }
+    .section-title {
+      font-weight: bold; color: #60a5fa;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      padding-bottom: 3px; margin-top: 2px;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .row { display: flex; flex-direction: column; gap: 3px; }
+    label span { color: #93c5fd; font-weight: bold; }
+    input[type="file"] { font-size: 11px; color: #ccc; width: 100%; }
+    select {
+      background: #272732; color: white;
+      border: 1px solid rgba(255,255,255,0.2); border-radius: 6px;
+      padding: 5px; font-size: 12px;
+    }
+    .meter-wrap {
+      position: relative; width: 100%; height: 10px;
+      background: #2a2a35; border-radius: 5px; overflow: hidden;
+    }
+    #meter-fill { width: 0%; height: 100%; background: #4ade80; transition: width 0.04s; }
+    #thresh-marker {
+      position: absolute; top: 0; bottom: 0; width: 2px;
+      background: #f87171; left: 25%;
+    }
+    .checkbox-row { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+    .actions { display: flex; gap: 8px; margin-top: 4px; }
+    button.action {
+      flex: 1; padding: 8px; border: none; border-radius: 6px;
+      font-weight: bold; cursor: pointer; font-size: 12px;
+    }
+    #btn-mic { background: #3b82f6; color: white; }
+    #btn-clear { background: #ef4444; color: white; }
+  </style>
+</head>
+<body>
+
+  <button id="toggle-btn">✖️ Fechar</button>
+
+  <div id="avatar-container">
+    <img id="avatar" alt="Seu PNGTuber">
+  </div>
+
+  <div id="panel">
+    <div class="section-title">🖼️ Sprites (Salvos no Aparelho)</div>
+    <div class="grid-2">
+      <div class="row">
+        <label>1. Quieto (Aberto):</label>
+        <input type="file" id="up-idle" accept="image/*">
+      </div>
+      <div class="row">
+        <label>2. Falando (Aberto):</label>
+        <input type="file" id="up-talk" accept="image/*">
+      </div>
+      <div class="row">
+        <label>3. Quieto (Piscando):</label>
+        <input type="file" id="up-idle-blink" accept="image/*">
+      </div>
+      <div class="row">
+        <label>4. Falando (Piscando):</label>
+        <input type="file" id="up-talk-blink" accept="image/*">
+      </div>
+    </div>
+
+    <div class="section-title">🎤 Microfone & Filtro de Ruído</div>
+    <div class="row">
+      <label>Limite de Voz (Linha Vermelha): <span id="val-thresh">25</span>%</label>
+      <input type="range" id="cfg-thresh" min="1" max="100" value="25">
+      <div class="meter-wrap">
+        <div id="meter-fill"></div>
+        <div id="thresh-marker"></div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="row">
+        <label>Ganho do Mic: <span id="val-gain">1.0</span>x</label>
+        <input type="range" id="cfg-gain" min="0.5" max="4.0" step="0.1" value="1.0">
+      </div>
+      <div class="row">
+        <label>Delay Boca: <span id="val-hold">150</span>ms</label>
+        <input type="range" id="cfg-hold" min="0" max="600" step="25" value="150">
+      </div>
+    </div>
+
+    <label class="checkbox-row">
+      <input type="checkbox" id="cfg-denoise" checked>
+      <span>Redução de ruído e filtro de voz ativa</span>
+    </label>
+
+    <div class="section-title">👀 Piscada & Animação ao Falar</div>
+    <div class="grid-2">
+      <div class="row">
+        <label>Piscar a cada: <span id="val-blink-int">4.0</span>s</label>
+        <input type="range" id="cfg-blink-int" min="1" max="12" step="0.5" value="4.0">
+      </div>
+      <div class="row">
+        <label>Duração piscada: <span id="val-blink-dur">150</span>ms</label>
+        <input type="range" id="cfg-blink-dur" min="60" max="500" step="10" value="150">
+      </div>
+    </div>
+
+    <div class="row">
+      <label>Animação ao falar (sem pular):</label>
+      <select id="cfg-anim">
+        <option value="none">Nenhuma (só troca sprite)</option>
+        <option value="anim-stretch" selected>Esticar suave (Squash & Stretch)</option>
+        <option value="anim-pulse">Pulsar (Zoom leve na base)</option>
+        <option value="anim-sway">Balançar (Gangorra)</option>
+        <option value="anim-shake">Vibrar (Intenso)</option>
+      </select>
+    </div>
+
+    <div class="actions">
+      <button class="action" id="btn-mic">🎤 Ligar Mic</button>
+      <button class="action" id="btn-clear">🗑️ Limpar Tudo</button>
+    </div>
+  </div>
+  <script>
+document.documentElement.style.background = 'transparent';
+document.body.style.background = 'transparent';
+
+const container = document.getElementById('avatar-container');
+const avatar = document.getElementById('avatar');
+const panel = document.getElementById('panel');
+const toggleBtn = document.getElementById('toggle-btn');
+const meterFill = document.getElementById('meter-fill');
+const threshMarker = document.getElementById('thresh-marker');
+const btnMic = document.getElementById('btn-mic');
+const btnClear = document.getElementById('btn-clear');
+
+const emptyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+const sprites = { idle: emptyPng, talk: null, idleBlink: null, talkBlink: null };
+const defaultCfg = {
+  thresh: 25, gain: 1.0, hold: 150, denoise: true,
+  blinkInt: 4.0, blinkDur: 150, anim: 'anim-stretch',
+  size: 100, corner: 'bottom-right'
+};
+
+let cfg = { ...defaultCfg, ...JSON.parse(localStorage.getItem('pngtuber_pro_cfg') || '{}') };
+let isTalking = false, isBlinking = false, lastTalkTime = 0, audioStarted = false;
+
+const layoutBox = document.createElement('div');
+layoutBox.innerHTML = '<div class="section-title">📐 Posição & Tamanho</div><div class="grid-2"><div class="row"><label>Tamanho: <span id="val-size">100</span>%</label><input type="range" id="cfg-size" min="30" max="200" step="5" value="100"></div><div class="row"><label>Canto:</label><select id="cfg-corner"><option value="bottom-right">Inferior Direito</option><option value="bottom-left">Inferior Esquerdo</option><option value="top-right">Superior Direito</option><option value="top-left">Superior Esquerdo</option><option value="center">Centro</option></select></div></div>';
+panel.insertBefore(layoutBox, panel.querySelector('.actions'));
+
+const saveCfg = () => localStorage.setItem('pngtuber_pro_cfg', JSON.stringify(cfg));
+
+function applyLayout() {
+  container.style.padding = '12px';
+  container.style.alignItems = cfg.corner.startsWith('top') ? 'flex-start' : (cfg.corner === 'center' ? 'center' : 'flex-end');
+  container.style.justifyContent = cfg.corner.endsWith('left') ? 'flex-start' : (cfg.corner === 'center' ? 'center' : 'flex-end');
+  avatar.style.maxWidth = 'none';
+  avatar.style.maxHeight = 'none';
+  avatar.style.width = (cfg.size * 2.8) + 'px';
+  avatar.style.height = 'auto';
+  avatar.style.transformOrigin = cfg.corner.startsWith('top') ? 'top center' : 'bottom center';
+}
+
+function updateSpriteDisplay() {
+  let chosen = sprites.idle;
+  if (isTalking) {
+    if (isBlinking && sprites.talkBlink) chosen = sprites.talkBlink;
+    else if (sprites.talk) chosen = sprites.talk;
+    else if (isBlinking && sprites.idleBlink) chosen = sprites.idleBlink;
+  } else if (isBlinking && sprites.idleBlink) {
+    chosen = sprites.idleBlink;
+  }
+  if (avatar.src !== chosen) avatar.src = chosen;
+  avatar.className = (isTalking && cfg.anim !== 'none') ? cfg.anim : '';
+}
+
+const dbPromise = new Promise((res, rej) => {
+  const req = indexedDB.open('PNGTuberProDB', 1);
+  req.onupgradeneeded = (e) => e.target.result.createObjectStore('sprites');
+  req.onsuccess = (e) => res(e.target.result);
+  req.onerror = (e) => rej(e.target.error);
+});
+
+async function dbOp(mode, fn) {
+  const db = await dbPromise;
+  return new Promise((res) => {
+    const tx = db.transaction('sprites', mode);
+    const r = fn(tx.objectStore('sprites'));
+    tx.oncomplete = () => res(r ? r.result : null);
+    tx.onerror = () => res(null);
+  });
+}
+
+const fileMap = [
+  { id: 'up-idle', key: 'idle' }, { id: 'up-talk', key: 'talk' },
+  { id: 'up-idle-blink', key: 'idleBlink' }, { id: 'up-talk-blink', key: 'talkBlink' }
+];
+
+fileMap.forEach(({ id, key }) => {
+  document.getElementById(id).addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    await dbOp('readwrite', (s) => s.put(file, key));
+    sprites[key] = URL.createObjectURL(file);
+    updateSpriteDisplay();
+  });
+});
+
+function syncUI() {
+  document.getElementById('cfg-thresh').value = cfg.thresh;
+  document.getElementById('val-thresh').textContent = cfg.thresh;
+  threshMarker.style.left = cfg.thresh + '%';
+  document.getElementById('cfg-gain').value = cfg.gain;
+  document.getElementById('val-gain').textContent = cfg.gain.toFixed(1);
+  document.getElementById('cfg-hold').value = cfg.hold;
+  document.getElementById('val-hold').textContent = cfg.hold;
+  document.getElementById('cfg-denoise').checked = cfg.denoise;
+  document.getElementById('cfg-blink-int').value = cfg.blinkInt;
+  document.getElementById('val-blink-int').textContent = cfg.blinkInt.toFixed(1);
+  document.getElementById('cfg-blink-dur').value = cfg.blinkDur;
+  document.getElementById('val-blink-dur').textContent = cfg.blinkDur;
+  document.getElementById('cfg-anim').value = cfg.anim;
+  document.getElementById('cfg-size').value = cfg.size;
+  document.getElementById('val-size').textContent = cfg.size;
+  document.getElementById('cfg-corner').value = cfg.corner;
+  applyLayout();
+}
+
+const bindInput = (id, prop, isNum, refresh) => {
+  document.getElementById(id).addEventListener(id === 'cfg-denoise' || id === 'cfg-anim' || id === 'cfg-corner' ? 'change' : 'input', (e) => {
+    cfg[prop] = id === 'cfg-denoise' ? e.target.checked : (isNum ? Number(e.target.value) : e.target.value);
+    syncUI(); saveCfg();
+    if (refresh) updateSpriteDisplay();
+  });
+};
+
+bindInput('cfg-thresh', 'thresh', true, false);
+bindInput('cfg-gain', 'gain', true, false);
+bindInput('cfg-hold', 'hold', true, false);
+bindInput('cfg-denoise', 'denoise', false, false);
+bindInput('cfg-blink-int', 'blinkInt', true, false);
+bindInput('cfg-blink-dur', 'blinkDur', true, false);
+bindInput('cfg-anim', 'anim', false, true);
+bindInput('cfg-size', 'size', true, false);
+bindInput('cfg-corner', 'corner', false, false);
+
+toggleBtn.addEventListener('click', () => {
+  panel.classList.toggle('hidden');
+  toggleBtn.textContent = panel.classList.contains('hidden') ? '⚙️' : '✖️ Fechar';
+});
+
+btnClear.addEventListener('click', async () => {
+  await dbOp('readwrite', (s) => s.clear());
+  localStorage.removeItem('pngtuber_pro_cfg');
+  cfg = { ...defaultCfg };
+  sprites.idle = emptyPng; sprites.talk = null; sprites.idleBlink = null; sprites.talkBlink = null;
+  syncUI(); updateSpriteDisplay();
+});
+
+function scheduleBlink() {
+  const jitter = (Math.random() * 0.4 - 0.2) * (cfg.blinkInt * 1000);
+  setTimeout(() => {
+    isBlinking = true; updateSpriteDisplay();
+    setTimeout(() => { isBlinking = false; updateSpriteDisplay(); scheduleBlink(); }, cfg.blinkDur);
+  }, Math.max(800, cfg.blinkInt * 1000 + jitter));
+}
+
+btnMic.addEventListener('click', async () => {
+  if (audioStarted) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { noiseSuppression: cfg.denoise, echoCancellation: cfg.denoise, autoGainControl: false } });
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = ctx.createMediaStreamSource(stream);
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass';
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass';
+    const an = ctx.createAnalyser(); an.fftSize = 512; an.smoothingTimeConstant = 0.4;
+    src.connect(hp); hp.connect(lp); lp.connect(an);
+
+    const data = new Uint8Array(an.frequencyBinCount);
+    audioStarted = true;
+    btnMic.textContent = '✅ Mic Ativo';
+    btnMic.style.background = '#16a34a';
+
+    (function loop() {
+      hp.frequency.value = cfg.denoise ? 120 : 20;
+      lp.frequency.value = cfg.denoise ? 3400 : 16000;
+      an.getByteFrequencyData(data);
+      let sum = 0;
+      for (let i = 0; i < data.length; i++) sum += data[i];
+      const level = Math.min(100, Math.round(((sum / data.length) / 110) * 100 * cfg.gain));
+      meterFill.style.width = level + '%';
+      const now = performance.now();
+      if (level >= cfg.thresh) {
+        lastTalkTime = now;
+        if (!isTalking) { isTalking = true; updateSpriteDisplay(); }
+      } else if (isTalking && (now - lastTalkTime > cfg.hold)) {
+        isTalking = false; updateSpriteDisplay();
+      }
+      requestAnimationFrame(loop);
+    })();
+  } catch { alert('Erro ao acessar o microfone.'); }
+});
+
+(async function init() {
+  syncUI();
+  for (const { key } of fileMap) {
+    const blob = await dbOp('readonly', (s) => s.get(key));
+    if (blob) sprites[key] = URL.createObjectURL(blob);
+  }
+  updateSpriteDisplay();
+  scheduleBlink();
+})();
+  </script>
+</body>
+</html>
